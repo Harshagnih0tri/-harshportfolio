@@ -1,52 +1,38 @@
-# Harsh Sharma — Portfolio
-
-My personal portfolio site: projects, experience, skills and contact details.
+# Portfolio
 
 **Live:** https://harshagnih0tri.github.io/-harshportfolio/
 
-## Pages
+![Harsh Sharma, AI engineer](assets/img/share.png)
 
-| Page | What's on it |
-| --- | --- |
-| `index.html` | Intro, quick facts, flagship project (GrowthX), links to the other pages |
-| `projects.html` | GrowthX, Traffic Sign Recognition, Plant Disease Detection, E-Commerce Platform, AI Resume Analyzer |
-| `experience.html` | Internships, education and hackathon |
-| `skills.html` | Toolkit and certifications |
-| `contact.html` | Email, phone, GitHub and availability |
+A one-page portfolio you can ask questions. Type one, and the page finds the three closest facts about me and lights them up on a map.
 
-## Features
+## How the search works
 
-- Light and dark themes: follows the system setting, with a toggle that remembers your choice
-- Animated neural-network background on the home page (turns off when "reduce motion" is on)
-- Responsive layout with a mobile menu
-- Plain HTML, CSS and JavaScript: no build step, no dependencies
+It is the retrieval step of a RAG app, small enough to read in one sitting ([`assets/js/search.js`](assets/js/search.js)):
 
-## Structure
+1. Each fact becomes a TF-IDF vector, so rare words count more than common ones.
+2. The question becomes a vector the same way.
+3. Facts are ranked by cosine similarity, and the best three come back.
 
-```
-.
-├── index.html
-├── projects.html
-├── experience.html
-├── skills.html
-├── contact.html
-├── 404.html
-└── assets/
-    ├── css/style.css
-    ├── js/main.js
-    └── favicon.svg
-```
+I used word counts and not a neural embedding model because the page has only 24 facts. This runs instantly in the browser with no API key and no download. The cost is that it only matches words, not meaning: "kubernetes" finds nothing, although devops-mini is close to it. GrowthX uses real embeddings for that reason.
 
-## Run locally
+The position of each dot was worked out once from the similarity between facts, so related facts sit near each other.
 
-Open `index.html` in a browser, or serve the folder:
+## Where the numbers come from
+
+| Number | Source |
+|---|---|
+| 14 and 20 of 20 | [GrowthX retrieval test](https://github.com/Harshagnih0tri/growthx-backend/blob/main/evals/README.md) |
+| 1,260 / 422 / 132 jobs | `jobs.db` in [jobfinder](https://github.com/Harshagnih0tri/jobfinder), 18 to 27 December 2026 |
+| 84.4% | [AI Resume Analyzer README](https://github.com/Harshagnih0tri/AI-BASED-RESUME-SCREENING-AND-CANDIDATE-CLASSIFICATION) |
+| 96.16% and the F1 scores | `outputs/` and `models/` in [traffic-sign-recognition](https://github.com/Harshagnih0tri/traffic-sign-recognition) |
+
+## Run it
 
 ```bash
 python -m http.server 8000
 ```
 
-Then visit http://localhost:8000.
+Then open http://localhost:8000. It needs a server because the scripts are JavaScript modules.
 
-## Deploy
-
-Hosted on GitHub Pages from the `main` branch (root folder).
+Plain HTML, CSS and JavaScript, no build step. The font is Bricolage Grotesque (SIL Open Font License).
