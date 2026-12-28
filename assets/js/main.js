@@ -1,159 +1,109 @@
-(() => {
-  'use strict';
-  const root = document.documentElement;
-  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+import { FACTS, search } from "./search.js";
 
-  /* ---------- theme toggle ---------- */
-  const toggle = document.querySelector('.theme-toggle');
-  function currentTheme() {
-    return root.dataset.theme ||
-      (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+// Where each fact sits on the map. Worked out once from the similarity between
+// facts, so facts that share words sit close together.
+const POS = [[255,303],[255,420],[339,235],[184,141],[152,489],[467,104],[149,289],[74,240],[60,353],[445,405],[459,508],[525,423],[118,144],[89,402],[400,71],[498,295],[470,210],[540,195],[580,336],[355,485],[249,50],[304,119],[346,548],[230,550]];
+
+const $ = s => document.querySelector(s);
+const svg = (tag, attrs) => {
+  const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const k in attrs) el.setAttribute(k, attrs[k]);
+  return el;
+};
+
+const map = $("#map"), rays = $("#rays"), names = $("#names"), dots = $("#dots");
+const hits = $("#hits"), input = $("#q"), marker = $("#marker");
+
+const points = POS.map(([cx, cy], i) => {
+  const c = svg("circle", { cx, cy, r: 7, class: "pt" });
+  const t = svg("title", {});
+  t.textContent = FACTS[i][0];
+  c.append(t);
+  dots.append(c);
+  return c;
+});
+
+function draw(results) {
+  rays.replaceChildren();
+  names.replaceChildren();
+  map.classList.remove("on");
+  points.forEach(p => { p.classList.remove("hit"); p.setAttribute("r", 7); });
+  marker.style.opacity = results.length ? 1 : 0;
+  if (!results.length) return;
+
+  // The question lands between its matches, nearer to the stronger ones.
+  const sum = results.reduce((s, r) => s + r.score, 0);
+  let x = 0, y = 0;
+  for (const r of results) { x += POS[r.i][0] * r.score / sum; y += POS[r.i][1] * r.score / sum; }
+  if (results.length === 1) { x += x > 320 ? -110 : 110; y += y > 300 ? -70 : 70; }
+  marker.style.transform = `translate(${x}px,${y}px)`;
+
+  const placed = [];
+  for (const { i } of [...results].sort((a, b) => POS[a.i][1] - POS[b.i][1])) {
+    const [px, py] = POS[i];
+    points[i].classList.add("hit");
+    points[i].setAttribute("r", 11);
+    rays.append(svg("line", { x1: x, y1: y, x2: px, y2: py, class: "ray", pathLength: 1 }));
+    const above = py < y;
+    let ly = above ? py - 22 : py + 36;
+    while (placed.some(p => Math.abs(p - ly) < 28)) ly += above ? -28 : 28;
+    placed.push(ly);
+    const label = svg("text", { x: Math.min(Math.max(px, 120), 520), y: ly, "text-anchor": "middle" });
+    label.textContent = FACTS[i][0];
+    names.append(label);
   }
-  function syncToggle() {
-    if (!toggle) return;
-    const next = currentTheme() === 'dark' ? 'light' : 'dark';
-    toggle.setAttribute('aria-label', `Switch to ${next} theme`);
-    toggle.title = `Switch to ${next} theme`;
+  void map.getBoundingClientRect();
+  map.classList.add("on");
+}
+
+function show(results) {
+  hits.replaceChildren();
+  if (!results.length) {
+    const li = document.createElement("li");
+    li.className = "none";
+    li.innerHTML = "<h2>No match on this page</h2><p>This search only knows what is written here. Try “backend”, “internship” or “computer vision”, or email me the question.</p>";
+    hits.append(li);
+    return;
   }
-  if (toggle) {
-    toggle.addEventListener('click', () => {
-      const next = currentTheme() === 'dark' ? 'light' : 'dark';
-      root.dataset.theme = next;
-      try { localStorage.setItem('theme', next); } catch (e) { /* storage blocked */ }
-      syncToggle();
-      document.dispatchEvent(new CustomEvent('themechange'));
-    });
-    syncToggle();
+  for (const { i } of results) {
+    const [title, body, href, label] = FACTS[i];
+    const li = document.createElement("li"), h = document.createElement("h2"), p = document.createElement("p"), a = document.createElement("a");
+    h.textContent = title; p.textContent = body; a.textContent = label; a.href = href;
+    li.append(h, p, a);
+    hits.append(li);
   }
+}
 
-  /* ---------- mobile menu ---------- */
-  const menuBtn = document.querySelector('.menu-btn');
-  const links = document.getElementById('nav-links');
-  if (menuBtn && links) {
-    menuBtn.addEventListener('click', () => {
-      const open = links.classList.toggle('open');
-      menuBtn.setAttribute('aria-expanded', String(open));
-    });
-    document.addEventListener('click', e => {
-      if (!links.classList.contains('open')) return;
-      if (e.target.closest('.nav-inner')) return;
-      links.classList.remove('open');
-      menuBtn.setAttribute('aria-expanded', 'false');
-    });
-    document.addEventListener('keydown', e => {
-      if (e.key === 'Escape' && links.classList.contains('open')) {
-        links.classList.remove('open');
-        menuBtn.setAttribute('aria-expanded', 'false');
-        menuBtn.focus();
-      }
-    });
-  }
+function ask(question) {
+  const results = search(question);
+  draw(results);
+  show(results);
+}
 
-  /* ---------- rotating word ---------- */
-  const rot = document.getElementById('rot');
-  if (rot && !reduce) {
-    const words = ['RAG pipelines', 'REST APIs', 'CNN models', 'AI features', 'LLM agents'];
-    let i = 0;
-    setInterval(() => {
-      rot.classList.add('out');
-      setTimeout(() => { i = (i + 1) % words.length; rot.textContent = words[i]; rot.classList.remove('out'); }, 300);
-    }, 2400);
-  }
+$("#ask").addEventListener("submit", e => {
+  e.preventDefault();
+  if (input.value.trim()) ask(input.value);
+  else input.focus();
+});
+document.querySelectorAll("[data-q]").forEach(b => b.addEventListener("click", () => {
+  input.value = b.dataset.q;
+  ask(b.dataset.q);
+}));
+ask(input.value);
 
-  /* ---------- 43-class grid (one cell per traffic-sign class) ---------- */
-  const cg = document.getElementById('classes');
-  if (cg) for (let k = 0; k < 43; k++) cg.appendChild(document.createElement('i'));
+// 962 rows in the resume dataset, 166 of them unique.
+const cv = $("#rows"), ctx = cv.getContext("2d");
+const COLS = 74, STEP = 20;
+cv.width = COLS * STEP; cv.height = Math.ceil(962 / COLS) * STEP;
+for (let n = 0; n < 962; n++) {
+  ctx.fillStyle = n < 166 ? "#FFE14A" : "#6A71F7";
+  ctx.fillRect((n % COLS) * STEP, Math.floor(n / COLS) * STEP, 14, 14);
+}
 
-  /* ---------- pointer spotlight on cards ---------- */
-  document.querySelectorAll('.card').forEach(c => {
-    c.addEventListener('pointermove', e => {
-      const r = c.getBoundingClientRect();
-      c.style.setProperty('--mx', (e.clientX - r.left) + 'px');
-      c.style.setProperty('--my', (e.clientY - r.top) + 'px');
-    });
-  });
-
-  /* ---------- footer year ---------- */
-  const yr = document.getElementById('year');
-  if (yr) yr.textContent = new Date().getFullYear();
-
-  /* ---------- neural-network field (home hero) ---------- */
-  const cv = document.getElementById('net');
-  if (!cv) return;
-  const ctx = cv.getContext('2d');
-  const palettes = {
-    dark: { cols: ['255,181,71', '255,92,122', '143,107,255'], line: .28, dot: .85 },
-    light: { cols: ['200,118,0', '224,48,79', '101,69,234'], line: .22, dot: .7 }
-  };
-  let pal = palettes[currentTheme()];
-  let W = 0, H = 0, nodes = [], pulses = [], running = true, raf = 0;
-  const mouse = { x: -999, y: -999 };
-  const LINK = 130;
-
-  function size() {
-    const r = cv.getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    W = r.width; H = r.height;
-    cv.width = W * dpr; cv.height = H * dpr;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const n = Math.round(Math.min(90, Math.max(34, W * H / 14000)));
-    nodes = Array.from({ length: n }, () => ({
-      x: Math.random() * W, y: Math.random() * H,
-      vx: (Math.random() - .5) * .25, vy: (Math.random() - .5) * .25,
-      r: Math.random() * 1.6 + .8, c: (Math.random() * 3) | 0
-    }));
-    pulses = [];
-  }
-
-  function frame() {
-    ctx.clearRect(0, 0, W, H);
-    for (const p of nodes) {
-      if (!reduce) { p.x += p.vx; p.y += p.vy; }
-      if (p.x < 0 || p.x > W) p.vx *= -1;
-      if (p.y < 0 || p.y > H) p.vy *= -1;
-      const dx = p.x - mouse.x, dy = p.y - mouse.y, d = Math.hypot(dx, dy);
-      if (d < 120 && d > 0) { p.x += dx / d * .6; p.y += dy / d * .6; }
-    }
-    ctx.lineWidth = 1;
-    for (let a = 0; a < nodes.length; a++) {
-      for (let b = a + 1; b < nodes.length; b++) {
-        const A = nodes[a], B = nodes[b];
-        const d = Math.hypot(A.x - B.x, A.y - B.y);
-        if (d < LINK) {
-          ctx.strokeStyle = `rgba(${pal.cols[A.c]},${(1 - d / LINK) * pal.line})`;
-          ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.stroke();
-          if (!reduce && pulses.length < 14 && Math.random() < .0008) pulses.push({ a: A, b: B, t: 0 });
-        }
-      }
-    }
-    for (const p of nodes) {
-      ctx.fillStyle = `rgba(${pal.cols[p.c]},${pal.dot})`;
-      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
-    }
-    pulses = pulses.filter(q => (q.t += .02) < 1);
-    for (const q of pulses) {
-      const x = q.a.x + (q.b.x - q.a.x) * q.t, y = q.a.y + (q.b.y - q.a.y) * q.t;
-      const col = pal.cols[q.a.c];
-      const g = ctx.createRadialGradient(x, y, 0, x, y, 8);
-      g.addColorStop(0, `rgba(${col},.95)`); g.addColorStop(1, `rgba(${col},0)`);
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 8, 0, Math.PI * 2); ctx.fill();
-    }
-    if (running && !reduce) raf = requestAnimationFrame(frame);
-  }
-
-  size(); frame();
-  window.addEventListener('resize', () => { size(); if (reduce) frame(); });
-  document.addEventListener('themechange', () => { pal = palettes[currentTheme()]; if (reduce) frame(); });
-  window.matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => {
-    pal = palettes[currentTheme()]; syncToggle(); if (reduce) frame();
-  });
-  const hero = cv.parentElement;
-  hero.addEventListener('pointermove', e => { const r = cv.getBoundingClientRect(); mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top; });
-  hero.addEventListener('pointerleave', () => { mouse.x = mouse.y = -999; });
-  if ('IntersectionObserver' in window && !reduce) {
-    new IntersectionObserver(([en]) => {
-      if (en.isIntersecting && !running) { running = true; raf = requestAnimationFrame(frame); }
-      if (!en.isIntersecting) { running = false; cancelAnimationFrame(raf); }
-    }).observe(cv);
-  }
-})();
+// Road signs, each drawn at the size of its F1 score (outputs/classification_report.json).
+const F1 = [0.99,0.98,0.98,0.96,0.98,0.94,0.89,0.95,0.96,0.98,0.98,0.95,0.97,0.99,1,0.99,0.99,0.99,0.93,0.98,0.82,0.83,0.97,0.94,0.95,0.95,0.88,0.48,0.95,0.98,0.84,0.97,1,0.99,1,0.96,0.95,0.98,0.98,0.97,0.94,0.89,0.96];
+F1.forEach((f, n) => {
+  const i = document.createElement("i");
+  i.style.cssText = `--x:${n % 9};--y:${Math.floor(n / 9)};--f:${f}`;
+  $("#signgrid").append(i);
+});
