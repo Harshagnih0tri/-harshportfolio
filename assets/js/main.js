@@ -1,5 +1,5 @@
-import { FACTS, search } from "./search.js";
-import { drawSystem } from "./drawings.js";
+import { FACTS, search } from "./search.js?v=3";
+import { drawSystem } from "./drawings.js?v=3";
 
 const $ = s => document.querySelector(s);
 const make = (tag, text) => { const e = document.createElement(tag); e.textContent = text; return e; };
