@@ -2,21 +2,17 @@
 
 **Live:** https://harshagnih0tri.github.io/-harshportfolio/
 
-![Harsh Sharma, AI engineer](assets/img/share.png)
+![Bring me the messy problem](assets/img/share.png)
 
-A one-page portfolio you can ask questions. Type one, and the page finds the three closest facts about me and lights them up on a map.
+Describe a problem, and the page draws the closest system I have built.
 
-## How the search works
+## How it works
 
-It is the retrieval step of a RAG app, small enough to read in one sitting ([`assets/js/search.js`](assets/js/search.js)):
+1. [`search.js`](assets/js/search.js) turns 24 facts about my work into TF-IDF vectors, so rare words count more than common ones.
+2. Your problem becomes a vector the same way, and facts are ranked by cosine similarity. This is the retrieval step of a RAG app, small enough to read in one sitting.
+3. Each fact names a system. [`drawings.js`](assets/js/drawings.js) holds every system as a list of boxes and wires, and draws the one that matched.
 
-1. Each fact becomes a TF-IDF vector, so rare words count more than common ones.
-2. The question becomes a vector the same way.
-3. Facts are ranked by cosine similarity, and the best three come back.
-
-I used word counts and not a neural embedding model because the page has only 24 facts. This runs instantly in the browser with no API key and no download. The cost is that it only matches words, not meaning: "kubernetes" finds nothing, although devops-mini is close to it. GrowthX uses real embeddings for that reason.
-
-The position of each dot was worked out once from the similarity between facts, so related facts sit near each other.
+I used word counts and not a neural embedding model because there are only 24 facts. It runs instantly in the browser with no API key and no LLM. The cost is that it matches words, not meaning: "kubernetes" finds nothing, although devops-mini is close to it. When nothing matches, the page says so. GrowthX uses real embeddings for that reason.
 
 ## Where the numbers come from
 
